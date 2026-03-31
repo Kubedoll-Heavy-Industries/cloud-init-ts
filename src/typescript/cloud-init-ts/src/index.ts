@@ -61,6 +61,9 @@ export {
   yubikey,
   nix,
   cloudflare,
+  ufw,
+  fail2ban,
+  unattendedUpgrades,
   bootDisk,
   zfsRootPool,
   zfsUserHome,
@@ -78,6 +81,10 @@ export type {
   ZfsUserOptions,
   ZfsDataPoolOptions,
   DiskRefOptions,
+  UfwModuleOptions,
+  Fail2banModuleOptions,
+  Fail2banJail,
+  UnattendedUpgradesModuleOptions,
 } from "./modules";
 
 // Builder

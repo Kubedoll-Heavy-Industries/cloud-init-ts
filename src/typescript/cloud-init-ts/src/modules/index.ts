@@ -10,6 +10,12 @@ export type { YubikeyModuleOptions } from "./yubikey";
 export { nix } from "./nix";
 export type { NixModuleOptions } from "./nix";
 export { cloudflare } from "./cloudflare";
+export { ufw } from "./ufw";
+export type { UfwModuleOptions } from "./ufw";
+export { fail2ban } from "./fail2ban";
+export type { Fail2banModuleOptions, Fail2banJail } from "./fail2ban";
+export { unattendedUpgrades } from "./unattended-upgrades";
+export type { UnattendedUpgradesModuleOptions } from "./unattended-upgrades";
 export {
   bootDisk,
   zfsRootPool,

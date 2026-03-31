@@ -52,12 +52,21 @@
       __flatten_prompt_command
       unset -f __flatten_prompt_command
 
+      # Ensure ~/.local/bin wins over brew (brew shellenv prepends to PATH)
+      [[ ":$PATH:" != *":$HOME/.local/bin:"* ]] && export PATH="$HOME/.local/bin:$PATH"
+
+      # lspmux: point the multiplexer at rustup's rust-analyzer
+      export LSPMUX_SERVER="$HOME/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rust-analyzer"
+
       [[ -f ~/.bash-preexec.sh ]] && source ~/.bash-preexec.sh
       command -v starship &>/dev/null && eval "$(starship init bash)"
       command -v zoxide &>/dev/null && eval "$(zoxide init bash)"
       command -v direnv &>/dev/null && eval "$(direnv hook bash)"
       command -v atuin &>/dev/null && eval "$(atuin init bash)"
       command -v mise &>/dev/null && eval "$(mise activate bash)"
+
+      # 1Password shell plugins (aliases aws, gh, etc. to inject creds via op)
+      [[ -f ~/.config/op/plugins.sh ]] && source ~/.config/op/plugins.sh
 
       # Use the stable SSH agent symlink (updated by ~/.ssh/rc on each login).
       # This ensures tmux panes and Claude Code always reach the current socket.
@@ -187,12 +196,22 @@
       # Status bar
       set -g status-position top
       set -g status-interval 5
+      set -g status-style "bg=default,fg=white"
+      set -g status-left "#[bold]#S "
+      set -g status-right "#{?client_prefix,#[reverse] PREFIX #[noreverse] ,}#H %H:%M"
+      set -g status-left-length 30
+      set -g status-right-length 50
+      setw -g window-status-current-format "#[bold,fg=cyan]#I:#W#F"
+      setw -g window-status-format "#[dim]#I:#W#F"
 
       # Pane splitting with current path
       bind | split-window -h -c "#{pane_current_path}"
       bind - split-window -v -c "#{pane_current_path}"
       unbind '"'
       unbind %
+
+      # New window inherits path
+      bind c new-window -c "#{pane_current_path}"
 
       # Pane navigation (vim-style)
       bind h select-pane -L
@@ -206,8 +225,34 @@
       bind -r K resize-pane -U 5
       bind -r L resize-pane -R 5
 
+      # Window navigation
+      bind -r C-h previous-window
+      bind -r C-l next-window
+
+      # Copy mode: v to select, y to yank
+      bind -T copy-mode-vi v send-keys -X begin-selection
+      bind -T copy-mode-vi y send-keys -X copy-selection-and-cancel
+
+      # Quick session switching
+      bind s choose-tree -sZ
+
       # Reload config
       bind r source-file ~/.config/tmux/tmux.conf \; display "Config reloaded"
+
+      # --- Plugins (TPM) ---
+      set -g @plugin 'tmux-plugins/tpm'
+      set -g @plugin 'tmux-plugins/tmux-resurrect'
+      set -g @plugin 'tmux-plugins/tmux-continuum'
+
+      # Resurrect: save/restore pane contents and processes
+      set -g @resurrect-capture-pane-contents 'on'
+
+      # Continuum: auto-save every 15 min, auto-restore on tmux start
+      set -g @continuum-restore 'on'
+      set -g @continuum-save-interval '15'
+
+      # Initialize TPM (keep at bottom)
+      run '~/.tmux/plugins/tpm/tpm'
     '';
   };
 
@@ -297,12 +342,12 @@
     executable = true;
   };
 
+  # sccache removed from global config — incompatible with incremental compilation
+  # (0.41% Rust cache hit rate). Use explicitly for clean builds:
+  #   RUSTC_WRAPPER=sccache cargo build --features cuda
   home.file.".cargo/config.toml".text = ''
-    [build]
-    rustc-wrapper = "sccache"
-
     [target.x86_64-unknown-linux-gnu]
-    rustflags = ["-C", "link-arg=-fuse-ld=mold"]
+    rustflags = ["-C", "link-arg=-fuse-ld=mold", "-C", "target-cpu=native"]
   '';
 
   # ---------------------------------------------------------------------------
@@ -314,12 +359,24 @@
     VISUAL = "vim";
     LESS = "-R --mouse";
     MANPAGER = "sh -c 'col -bx | bat -l man -p'";
+    # lspmux: tell the multiplexer where the real rust-analyzer lives
+    # LSPMUX_SERVER is set in bash initExtra (after brew shellenv)
   };
 
   home.sessionPath = [
-    "$HOME/.local/bin"
+    "$HOME/.local/bin"   # first: local overrides (e.g. lspmux wrapper)
     "$HOME/.cargo/bin"
     "$HOME/.pulumi/bin"
     "/usr/local/cuda/bin"
   ];
+
+  # lspmux wrapper: makes `rust-analyzer` resolve to `lspmux client` so
+  # multiple Claude Code sessions share a single RA instance per workspace.
+  home.file.".local/bin/rust-analyzer" = {
+    text = ''
+      #!/bin/bash
+      exec lspmux client "$@"
+    '';
+    executable = true;
+  };
 }
